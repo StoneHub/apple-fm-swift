@@ -2,7 +2,7 @@
 
 Living document. Update it whenever work lands, a branch opens, or an issue changes state.
 
-Last updated 2026-12-04. Version `0.2.0`, tagged `v0.2.0` on `main` so that Splats can pin the native generation API by tag (Splats #141, PR 4). Before it, `v0.1.0` was the only tag and predated native text, structured and image generation.
+Version `0.3.0` removes the duplicate ACP executable from the Swift package. The AppleFM library and JSON helper remain here; install the standalone ACP agent for T3 Code or Xcode.
 
 ## Now
 
