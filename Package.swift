@@ -8,16 +8,11 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "AppleFM", targets: ["AppleFM"]),
-        .executable(name: "apple-fm-helper", targets: ["apple-fm-helper"]),
-        .executable(name: "apple-fm-acp", targets: ["apple-fm-acp"])
+        .executable(name: "apple-fm-helper", targets: ["apple-fm-helper"])
     ],
     targets: [
         .target(name: "AppleFM"),
         .executableTarget(name: "apple-fm-helper", dependencies: ["AppleFM"]),
-        .testTarget(name: "AppleFMTests", dependencies: ["AppleFM"]),
-        // ACP protocol handling, with no Apple SDK imports so it can be tested without the model.
-        .target(name: "ACPAgent"),
-        .executableTarget(name: "apple-fm-acp", dependencies: ["AppleFM", "ACPAgent"]),
-        .testTarget(name: "ACPAgentTests", dependencies: ["ACPAgent"])
+        .testTarget(name: "AppleFMTests", dependencies: ["AppleFM"])
     ]
 )
