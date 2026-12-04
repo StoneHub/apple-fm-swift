@@ -258,6 +258,15 @@ public struct AppleFMClient: Sendable {
     }
 
     public func complete(_ request: CompletionRequest) async -> CompletionResult {
+        await complete(request) { try await self.reply(to: $0) }
+    }
+
+    /// complete() with its model step passed in, so a test can stand in for the model and see whether complete()
+    /// reached it. `reply` is only called for a valid request whose task was not cancelled first.
+    func complete(
+        _ request: CompletionRequest,
+        reply generateReply: @Sendable (CompletionRequest) async throws -> String
+    ) async -> CompletionResult {
         guard request.kind == "terminal" || request.kind == "editor" else {
             return CompletionResult(id: request.id, status: .error, reason: "kind must be terminal or editor")
         }
@@ -268,8 +277,6 @@ public struct AppleFMClient: Sendable {
         guard suppliedContextLength <= Self.maximumContextCharacters else {
             return CompletionResult(id: request.id, status: .error, reason: "context exceeds 6000 characters")
         }
-        let instruction = Self.instruction(for: request)
-        let prompt = Self.prompt(for: request)
         do {
             try Task.checkCancellation()
         } catch is CancellationError {
@@ -277,17 +284,8 @@ public struct AppleFMClient: Sendable {
         } catch {
             return CompletionResult(id: request.id, status: .cancelled)
         }
-        guard #available(macOS 26, *) else {
-            return CompletionResult(id: request.id, status: .unavailable, reason: AppleFMAvailability.unsupportedOS.rawValue)
-        }
         do {
-            let options = Self.options(for: request)
-            let reply: String
-            if request.keep == "line" || request.keep == "block" {
-                reply = try await generate(instructions: instruction, prompt: prompt, options: options) { Self.hasEverythingKept($0, for: request) }
-            } else {
-                reply = try await generate(instructions: instruction, prompt: prompt, options: options)
-            }
+            let reply = try await generateReply(request)
             let text = Self.normalize(reply, for: request)
             guard !text.isEmpty else { return CompletionResult(id: request.id, status: .empty) }
             let hasTerminalControl = text.unicodeScalars.contains { $0.value < 32 || $0.value == 127 }
@@ -307,5 +305,17 @@ public struct AppleFMClient: Sendable {
         } catch {
             return CompletionResult(id: request.id, status: .error, reason: "model request failed")
         }
+    }
+
+    /// The model step of complete(): one generation, streamed and stopped early when the caller keeps a line or block.
+    private func reply(to request: CompletionRequest) async throws -> String {
+        guard #available(macOS 26, *) else { throw AppleFMError.unavailable(.unsupportedOS) }
+        let instruction = Self.instruction(for: request)
+        let prompt = Self.prompt(for: request)
+        let options = Self.options(for: request)
+        if request.keep == "line" || request.keep == "block" {
+            return try await generate(instructions: instruction, prompt: prompt, options: options) { Self.hasEverythingKept($0, for: request) }
+        }
+        return try await generate(instructions: instruction, prompt: prompt, options: options)
     }
 }
