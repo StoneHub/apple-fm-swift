@@ -123,6 +123,21 @@ private final class StepTrace: @unchecked Sendable {
     }.value
     print("checkpoint [completion cancelled before it starts] status=\(completion.status.rawValue)")
     #expect(completion == CompletionResult(id: "cancelled", status: .cancelled), "completion: terminal result")
+
+    // Issue #18: complete() must stop on its own, not rely on the runner's check. The stand-in reply has no
+    // cancellation check of its own and would return text, so this fails if complete()'s check is removed.
+    let replies = InvocationRecorder()
+    let guarded = await Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return await AppleFMClient().complete(CompletionRequest(id: "guarded", kind: "editor", language: "swift", before: "let x = ", after: "")) { _ in
+            await replies.recordInvocation()
+            return "1"
+        }
+    }.value
+    let replyCount = await replies.count
+    print("checkpoint [completion's own check] status=\(guarded.status.rawValue) replies=\(replyCount)")
+    #expect(guarded == CompletionResult(id: "guarded", status: .cancelled), "completion's own check: terminal result")
+    #expect(replyCount == 0, "completion's own check: reply invocations")
 }
 
 @Test func runnerMapsAvailabilityWithoutInvokingOperation() async {
