@@ -85,6 +85,20 @@ Try an image natively with `swift run --package-path Examples/NativeGeneration N
 
 The on-device Agent Client Protocol agent (`apple-fm-acp`) lives in its own repository, [StoneHub/apple-fm-acp](https://github.com/StoneHub/apple-fm-acp). It uses a harness-driven loop sized for the 8,192-token window, `realpath` workspace confinement, secret-file refusal, and works with both T3 Code and Xcode's coding assistant. This repository stays focused on the reusable `AppleFM` Swift library and `apple-fm-helper`.
 
+## Checking cancellation without the model
+
+`swift test --filter completionCancellationStopsBeforeGeneration` checks where a cancelled request stops. Test closures stand in for availability and generation, so the test never reads the model's availability or calls the model, and it writes no files. It prints this checkpoint to stdout:
+
+```text
+checkpoint [cancelled before the request starts] steps=[] terminal=cancelled generations=0
+checkpoint [cancelled while availability is read] steps=["availability"] terminal=cancelled generations=0
+checkpoint [completion cancelled before it starts] status=cancelled
+```
+
+The first line that differs shows the first wrong state. `availability` in the first line means availability was read after cancellation. `generation` or `generations=1` in the second line means the model would have been called after cancellation. Any other `status` means `complete(_:)` returned the wrong JSON status.
+
+The test covers only the checks around the model call. These still need live verification on an eligible Mac: cancelling while the system model is generating, whether system inference stops when the task is cancelled, and the helper's result when its caller cancels it.
+
 ## Releases
 
 Download versioned source from [GitHub Releases](https://github.com/StoneHub/apple-fm-swift/releases/latest). Build locally to use the helper independently. For a prebuilt end-user install, use the VS Code release above.

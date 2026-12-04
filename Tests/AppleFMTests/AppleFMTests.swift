@@ -17,6 +17,20 @@ private actor InvocationRecorder {
     }
 }
 
+/// Records, in order, which runner steps a request reached. Synchronous, because the availability closure is.
+private final class StepTrace: @unchecked Sendable {
+    private let lock = NSLock()
+    private var steps: [String] = []
+
+    func record(_ step: String) {
+        lock.withLock { steps.append(step) }
+    }
+
+    var reached: [String] {
+        lock.withLock { steps }
+    }
+}
+
 @Test func requestRoundTrip() throws {
     let request = CompletionRequest(id: "fixture", kind: "terminal", language: "zsh", before: "git sta", after: "")
     let data = try JSONEncoder().encode(request)
@@ -61,6 +75,69 @@ private actor InvocationRecorder {
         Issue.record("unexpected error: \(error)")
     }
     #expect(await recorder.count == 0)
+}
+
+/// Issue #16: where a cancelled completion stops. Each case prints a checkpoint line with the steps it reached
+/// ("availability", "generation") and its terminal result, so a failure names the first step that ran after
+/// cancellation. No case reads the system model's availability or calls the model.
+@Test func completionCancellationStopsBeforeGeneration() async {
+    let cases: [(label: String, cancelBeforeRun: Bool, expectedSteps: [String])] = [
+        ("cancelled before the request starts", true, []),
+        ("cancelled while availability is read", false, ["availability"])
+    ]
+    for (label, cancelBeforeRun, expectedSteps) in cases {
+        let trace = StepTrace()
+        let recorder = InvocationRecorder()
+        let task = Task {
+            if cancelBeforeRun { withUnsafeCurrentTask { $0?.cancel() } }
+            return try await AppleFMGenerationRunner.run(availability: {
+                trace.record("availability")
+                if !cancelBeforeRun { withUnsafeCurrentTask { $0?.cancel() } }
+                return .available
+            }) {
+                trace.record("generation")
+                await recorder.recordInvocation()
+                return "unexpected"
+            }
+        }
+        let terminal: String
+        do {
+            terminal = "returned \(try await task.value)"
+        } catch is CancellationError {
+            terminal = "cancelled"
+        } catch {
+            terminal = "threw \(error)"
+        }
+        let generations = await recorder.count
+        print("checkpoint [\(label)] steps=\(trace.reached) terminal=\(terminal) generations=\(generations)")
+        #expect(trace.reached == expectedSteps, "\(label): steps reached")
+        #expect(terminal == "cancelled", "\(label): terminal result")
+        #expect(generations == 0, "\(label): generation invocations")
+    }
+
+    // complete() maps the same stop to its JSON status. A pre-cancelled request returns before availability is
+    // read, so this is safe on a Mac with the model installed. The buffer is a throwaway literal.
+    let completion = await Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return await AppleFMClient().complete(CompletionRequest(id: "cancelled", kind: "editor", language: "swift", before: "let x = ", after: ""))
+    }.value
+    print("checkpoint [completion cancelled before it starts] status=\(completion.status.rawValue)")
+    #expect(completion == CompletionResult(id: "cancelled", status: .cancelled), "completion: terminal result")
+
+    // Issue #18: complete() must stop on its own, not rely on the runner's check. The stand-in reply has no
+    // cancellation check of its own and would return text, so this fails if complete()'s check is removed.
+    let replies = InvocationRecorder()
+    let guarded = await Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return await AppleFMClient().complete(CompletionRequest(id: "guarded", kind: "editor", language: "swift", before: "let x = ", after: "")) { _ in
+            await replies.recordInvocation()
+            return "1"
+        }
+    }.value
+    let replyCount = await replies.count
+    print("checkpoint [completion's own check] status=\(guarded.status.rawValue) replies=\(replyCount)")
+    #expect(guarded == CompletionResult(id: "guarded", status: .cancelled), "completion's own check: terminal result")
+    #expect(replyCount == 0, "completion's own check: reply invocations")
 }
 
 @Test func runnerMapsAvailabilityWithoutInvokingOperation() async {

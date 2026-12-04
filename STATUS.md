@@ -11,8 +11,9 @@ Version `0.3.0` removes the duplicate ACP executable from the Swift package. The
 | `main` | Native generation (#1), bounded completion generation (#6), comment ownership and early stop (#7), image input (#9) | Landed; #9 merged at `5b93724`, which Jot pins; `v0.2.0` tagged |
 | `main` | Splats Factory suggestion wording and Mac scene naming move onto `AppleFMClient` (benwilliams0540/Splats#141) | In progress 2026-11-26; pins `v0.2.0` |
 | `main` | Duplicate `ACPAgent` / `apple-fm-acp` targets removed | Consolidated into standalone [StoneHub/apple-fm-acp](https://github.com/StoneHub/apple-fm-acp) (supports both T3 Code and Xcode), resolving the `~/.local/bin/apple-fm-acp` collision |
+| `debug/issue-16-cancellation-diagnostic` | Model-free cancellation checkpoint for completion (#16): `swift test --filter completionCancellationStopsBeforeGeneration`, see the README | PR open 2026-12-04 |
 
-Open issues: none. #8 (image input) landed in #9; Jot #162 and apple-fm-vscode #24 can build on it.
+Open issues: #16, addressed by the branch above. #8 (image input) landed in #9; Jot #162 and apple-fm-vscode #24 can build on it.
 
 ## What the helper does today
 
