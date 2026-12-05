@@ -2,7 +2,7 @@
 
 Living document. Update it whenever work lands, a branch opens, or an issue changes state.
 
-Version `0.3.0` removes the duplicate ACP executable from the Swift package. The AppleFM library and JSON helper remain here; install the standalone ACP agent for T3 Code or Xcode.
+Version `0.3.1` adds the model-free cancellation checkpoint for completion and its tests (#16 to #20); the API is unchanged. Version `0.3.0` removed the duplicate ACP executable from the Swift package. The AppleFM library and JSON helper remain here; install the standalone ACP agent for T3 Code or Xcode.
 
 ## Now
 
