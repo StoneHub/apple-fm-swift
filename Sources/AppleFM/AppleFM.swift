@@ -19,12 +19,15 @@ public enum AppleFMError: Error, Sendable, Equatable {
     case unreadableImage
 }
 
+package struct AppleFMContextLimitError: Error {}
+
 /// The small shared operation boundary keeps cancellation and error handling
 /// identical for text and structured generation. The closures are internal so tests can
 /// exercise the boundary without depending on a live model.
 internal enum AppleFMGenerationRunner {
     static func run<Output>(
         availability: @Sendable () -> AppleFMAvailability,
+        reportContextLimit: Bool = false,
         operation: @Sendable () async throws -> Output
     ) async throws -> Output {
         do {
@@ -48,6 +51,18 @@ internal enum AppleFMGenerationRunner {
             // Cancellation takes precedence even when the model reports an
             // unrelated failure after the task has been cancelled.
             try Task.checkCancellation()
+            if reportContextLimit, #available(macOS 26, *) {
+                if error is AppleFMContextLimitError { throw error }
+                if #available(macOS 27, *),
+                   let modelError = error as? LanguageModelError,
+                   case .contextSizeExceeded = modelError {
+                    throw AppleFMContextLimitError()
+                }
+                if let modelError = error as? LanguageModelSession.GenerationError,
+                   case .exceededContextWindowSize = modelError {
+                    throw AppleFMContextLimitError()
+                }
+            }
             throw AppleFMError.generationFailed
         }
     }
@@ -145,11 +160,31 @@ public struct AppleFMClient: Sendable {
         tools: [any Tool] = [],
         options: GenerationOptions = GenerationOptions()
     ) async throws -> String {
-        try await AppleFMGenerationRunner.run(availability: { self.modelAvailability }) {
+        try await generateText(instructions: instructions, prompt: prompt, tools: tools, options: options)
+    }
+
+    /// The HTTP bridge can distinguish context overflow without changing the published generation API.
+    @available(macOS 26.0, *)
+    package func generateText(
+        instructions: String = "",
+        prompt: String,
+        tools: [any Tool] = [],
+        options: GenerationOptions = GenerationOptions(),
+        reportContextLimit: Bool = false
+    ) async throws -> String {
+        try await AppleFMGenerationRunner.run(
+            availability: { self.modelAvailability },
+            reportContextLimit: reportContextLimit
+        ) {
             // Resolve the default model for each request and build a new
             // session. No conversation state is retained by AppleFMClient.
+            let model = SystemLanguageModel.default
+            if reportContextLimit, #available(macOS 26.4, *),
+               try await model.tokenCount(for: prompt) >= model.contextSize {
+                throw AppleFMContextLimitError()
+            }
             let session = LanguageModelSession(
-                model: SystemLanguageModel.default,
+                model: model,
                 tools: tools,
                 instructions: instructions
             )

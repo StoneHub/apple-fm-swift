@@ -83,7 +83,35 @@ Try an image natively with `swift run --package-path Examples/NativeGeneration N
 
 ## ACP agent (T3 Code and Xcode)
 
-The on-device Agent Client Protocol agent (`apple-fm-acp`) lives in its own repository, [StoneHub/apple-fm-acp](https://github.com/StoneHub/apple-fm-acp). It uses a harness-driven loop sized for the 8,192-token window, `realpath` workspace confinement, secret-file refusal, and works with both T3 Code and Xcode's coding assistant. This repository stays focused on the reusable `AppleFM` Swift library and `apple-fm-helper`.
+The on-device Agent Client Protocol agent (`apple-fm-acp`) lives in its own repository, [StoneHub/apple-fm-acp](https://github.com/StoneHub/apple-fm-acp). It uses a harness-driven loop sized for the 8,192-token window, `realpath` workspace confinement, secret-file refusal, and works with both T3 Code and Xcode's coding assistant.
+
+## T3 Code text generator
+
+For titles, commit messages, and dictation cleanup, use the optional `apple-fm-http` bridge instead of the ACP agent. It speaks the subset of the OpenAI-compatible API that T3 uses: `GET /v1/models` and `POST /v1/chat/completions` with one user text message and no streaming. Each request uses a fresh on-device Apple Intelligence session. An input that exceeds the model's context returns `context_length_exceeded` instead of being shortened. There is no cloud fallback and the bridge does not log prompts or replies.
+
+From the checkout, run this once as the signed-in macOS user:
+
+```sh
+swift build -c release --product apple-fm-http
+mkdir -p "$HOME/.local/bin" "$HOME/Library/LaunchAgents"
+install -m 755 .build/release/apple-fm-http "$HOME/.local/bin/apple-fm-http"
+agent="$HOME/Library/LaunchAgents/com.stonehub.apple-fm-http.plist"
+cp scripts/com.stonehub.apple-fm-http.plist "$agent"
+plutil -replace Program -string "$HOME/.local/bin/apple-fm-http" "$agent"
+launchctl bootstrap "gui/$(id -u)" "$agent"
+curl -fsS http://127.0.0.1:19763/v1/models
+```
+
+In T3 Code, add a text generator: **OpenAI compatible**, base URL `http://127.0.0.1:19763/v1`, empty API key. Choose **Apple Intelligence** wherever you want to use it. The ACP provider is unchanged. The bridge is local to the Mac running T3's server; it isn't reachable from an SSH environment. Other processes on the Mac can use the endpoint too.
+
+The existing macOS `launchd` process holds the loopback socket and starts the bridge only when a client connects. The bridge exits after two idle seconds. No bridge process runs between uses.
+
+To remove it, change any T3 model selections that use it, remove the text generator, then run:
+
+```sh
+launchctl bootout "gui/$(id -u)/com.stonehub.apple-fm-http"
+rm "$HOME/Library/LaunchAgents/com.stonehub.apple-fm-http.plist" "$HOME/.local/bin/apple-fm-http"
+```
 
 ## Checking cancellation without the model
 
