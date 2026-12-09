@@ -8,11 +8,13 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "AppleFM", targets: ["AppleFM"]),
-        .executable(name: "apple-fm-helper", targets: ["apple-fm-helper"])
+        .executable(name: "apple-fm-helper", targets: ["apple-fm-helper"]),
+        .executable(name: "apple-fm-http", targets: ["apple-fm-http"])
     ],
     targets: [
         .target(name: "AppleFM"),
         .executableTarget(name: "apple-fm-helper", dependencies: ["AppleFM"]),
+        .executableTarget(name: "apple-fm-http", dependencies: ["AppleFM"]),
         .testTarget(name: "AppleFMTests", dependencies: ["AppleFM"])
     ]
 )
