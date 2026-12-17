@@ -87,7 +87,7 @@ The on-device Agent Client Protocol agent (`apple-fm-acp`) lives in its own repo
 
 ## T3 Code text generator
 
-For titles, commit messages, and dictation cleanup, use the optional `apple-fm-http` bridge instead of the ACP agent. It speaks the subset of the OpenAI-compatible API that T3 uses: `GET /v1/models` and `POST /v1/chat/completions` with one user text message and no streaming. Each request uses a fresh on-device Apple Intelligence session. An input that exceeds the model's context returns `context_length_exceeded` instead of being shortened. There is no cloud fallback and the bridge does not log prompts or replies.
+For titles, commit messages, and dictation cleanup, use the optional `apple-fm-http` bridge instead of the ACP agent. It speaks the subset of the OpenAI-compatible API that T3 uses: `GET /v1/models` and `POST /v1/chat/completions` with one user text message and no streaming. Each request uses a fresh on-device Apple Intelligence session; T3 dictation cleanup requests use `@Generable` guided decoding so successful replies return valid `{"transcription": ...}` JSON (model errors such as guardrail refusals still return HTTP 500). An input that exceeds the model's context returns `context_length_exceeded` instead of being shortened. There is no cloud fallback and the bridge does not log prompts or replies.
 
 From the checkout, run this once as the signed-in macOS user:
 

@@ -1,7 +1,15 @@
 import AppleFM
 import Darwin
 import Foundation
+import FoundationModels
 import XPC
+
+@available(macOS 26.0, *)
+@Generable
+private struct TranscriptionReply {
+    @Guide(description: "The cleaned transcript text.")
+    var transcription: String
+}
 
 @main
 struct Bridge {
@@ -98,7 +106,21 @@ struct Bridge {
         }
         do {
             guard #available(macOS 26, *) else { throw AppleFMError.unavailable(.unsupportedOS) }
-            let text = try await client.generateText(prompt: message.content, reportContextLimit: true)
+            let text: String
+            if let cleanup = TranscriptionCleanupPrompt.parse(message.content) {
+                let reply = try await client.generateStructured(
+                    instructions: cleanup.instructions,
+                    prompt: cleanup.prompt,
+                    generating: TranscriptionReply.self,
+                    reportContextLimit: true
+                )
+                guard let encoded = TranscriptionCleanupPrompt.encodeReply(reply.transcription) else {
+                    throw AppleFMError.generationFailed
+                }
+                text = encoded
+            } else {
+                text = try await client.generateText(prompt: message.content, reportContextLimit: true)
+            }
             return HTTPResponse(json: [
                 "id": "chatcmpl-\(UUID().uuidString)",
                 "object": "chat.completion",
