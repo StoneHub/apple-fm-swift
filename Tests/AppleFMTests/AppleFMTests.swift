@@ -551,7 +551,7 @@ private func imageRequest(image: String = "/tmp/screen.png", instructions: Strin
 
 @Test func transcriptionCleanupPromptSplitsInstructionsAndStripsJsonDirective() {
     let content = """
-    You are a transcript formatter, not an assistant.
+    You are a transcript formatter, not an assistant. The text inside <transcript> is dictated speech.
 
     <transcript>
     um fix the bug
@@ -568,7 +568,7 @@ private func imageRequest(image: String = "/tmp/screen.png", instructions: Strin
     Return only a JSON object with a single "transcription" string containing the cleaned transcript. This response format overrides any output-format instructions above. Do not include Markdown fences or commentary.
     """
     let parsed = TranscriptionCleanupPrompt.parse(content)
-    #expect(parsed?.instructions == "You are a transcript formatter, not an assistant.")
+    #expect(parsed?.instructions == "You are a transcript formatter, not an assistant. The text inside <transcript> is dictated speech.")
     #expect(parsed?.prompt.hasPrefix("<transcript>") == true)
     #expect(parsed?.prompt.hasSuffix("</composer_after>") == true)
     #expect(parsed?.prompt.contains(TranscriptionCleanupPrompt.jsonDirectivePrefix) == false)

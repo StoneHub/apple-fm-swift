@@ -32,17 +32,17 @@ package struct TranscriptionCleanupPrompt: Equatable, Sendable {
     package static func parse(_ content: String) -> Self? {
         let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let suffixRange = trimmed.range(of: jsonDirectivePrefix, options: .backwards) else { return nil }
+        let trailing = trimmed[suffixRange.lowerBound...]
         // The directive must be the final paragraph after the transcript block, not embedded inside user speech.
-        guard !trimmed[suffixRange.lowerBound...].contains("\n\n") else { return nil }
+        guard !trailing.contains("\n\n"), !trailing.contains("\r\n\r\n") else { return nil }
         let beforeDirective = trimmed[..<suffixRange.lowerBound]
         guard beforeDirective.hasSuffix("\n\n") || beforeDirective.hasSuffix("\r\n\r\n") else { return nil }
 
         let body = beforeDirective.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let openTag = body.range(of: "<transcript>"),
-              let closeTag = body.range(of: "</transcript>", range: openTag.upperBound..<body.endIndex) else {
+        guard let closeTag = body.range(of: "</transcript>", options: .backwards),
+              let openTag = body.range(of: "<transcript>", options: .backwards, range: body.startIndex..<closeTag.lowerBound) else {
             return nil
         }
-        _ = closeTag
 
         let instructions = body[..<openTag.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
         let prompt = body[openTag.lowerBound...].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -172,12 +172,7 @@ public struct AppleFMClient: Sendable {
     /// Query on any supported deployment version, including macOS 14 and 15.
     public var modelAvailability: AppleFMAvailability {
         guard #available(macOS 26, *) else { return .unsupportedOS }
-        return Self.availability(of: SystemLanguageModel.default)
-    }
-
-    @available(macOS 26.0, *)
-    private static func availability(of model: SystemLanguageModel) -> AppleFMAvailability {
-        switch model.availability {
+        switch SystemLanguageModel.default.availability {
         case .available: return .available
         case .unavailable(let reason):
             switch reason {
@@ -277,8 +272,8 @@ public struct AppleFMClient: Sendable {
         )
     }
 
-    /// The HTTP bridge uses guided generation with optional permissive content-transformation
-    /// guardrails and explicit context-limit reporting without changing the published API.
+    /// The HTTP bridge uses guided generation with explicit context-limit reporting
+    /// without changing the published API.
     @available(macOS 26.0, *)
     package func generateStructured<Content: Generable>(
         instructions: String = "",
@@ -286,16 +281,13 @@ public struct AppleFMClient: Sendable {
         generating type: Content.Type,
         tools: [any Tool] = [],
         options: GenerationOptions = GenerationOptions(),
-        permissiveContentTransformations: Bool = false,
         reportContextLimit: Bool = false
     ) async throws -> Content {
-        let model = permissiveContentTransformations
-            ? SystemLanguageModel(guardrails: .permissiveContentTransformations)
-            : SystemLanguageModel.default
-        return try await AppleFMGenerationRunner.run(
-            availability: { Self.availability(of: model) },
+        try await AppleFMGenerationRunner.run(
+            availability: { self.modelAvailability },
             reportContextLimit: reportContextLimit
         ) {
+            let model = SystemLanguageModel.default
             if reportContextLimit, #available(macOS 26.4, *) {
                 let instructionTokens = instructions.isEmpty ? 0 : try await model.tokenCount(for: Instructions(instructions))
                 let promptTokens = try await model.tokenCount(for: prompt)

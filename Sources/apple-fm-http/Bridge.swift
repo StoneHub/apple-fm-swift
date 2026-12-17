@@ -112,7 +112,6 @@ struct Bridge {
                     instructions: cleanup.instructions,
                     prompt: cleanup.prompt,
                     generating: TranscriptionReply.self,
-                    permissiveContentTransformations: true,
                     reportContextLimit: true
                 )
                 guard let encoded = TranscriptionCleanupPrompt.encodeReply(reply.transcription) else {
