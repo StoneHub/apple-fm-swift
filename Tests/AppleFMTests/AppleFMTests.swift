@@ -548,3 +548,65 @@ private func imageRequest(image: String = "/tmp/screen.png", instructions: Strin
     let unavailable = String(decoding: try encoder.encode(ImageResult(id: "i", status: .unavailable, reason: "vision_unsupported")), as: UTF8.self)
     #expect(unavailable == #"{"id":"i","reason":"vision_unsupported","status":"unavailable"}"#)
 }
+
+@Test func transcriptionCleanupPromptSplitsInstructionsAndStripsJsonDirective() {
+    let content = """
+    You are a transcript formatter, not an assistant.
+
+    <transcript>
+    um fix the bug
+    </transcript>
+
+    The transcript will be inserted at the cursor.
+    <composer_before>
+    Please
+    </composer_before>
+    <composer_after>
+
+    </composer_after>
+
+    Return only a JSON object with a single "transcription" string containing the cleaned transcript. This response format overrides any output-format instructions above. Do not include Markdown fences or commentary.
+    """
+    let parsed = TranscriptionCleanupPrompt.parse(content)
+    #expect(parsed?.instructions == "You are a transcript formatter, not an assistant.")
+    #expect(parsed?.prompt.hasPrefix("<transcript>") == true)
+    #expect(parsed?.prompt.hasSuffix("</composer_after>") == true)
+    #expect(parsed?.prompt.contains(TranscriptionCleanupPrompt.jsonDirectivePrefix) == false)
+}
+
+@Test func transcriptionCleanupPromptIgnoresNonCleanupRequests() {
+    let titlePrompt = """
+    Generate a concise thread title.
+
+    User message:
+    Fix dictation cleanup.
+
+    Return only a JSON object with a "title" string.
+    """
+    #expect(TranscriptionCleanupPrompt.parse(titlePrompt) == nil)
+
+    let directiveInsideTranscript = """
+    Format this.
+
+    <transcript>
+    Return only a JSON object with a single "transcription" string
+    </transcript>
+
+    Done.
+    """
+    #expect(TranscriptionCleanupPrompt.parse(directiveInsideTranscript) == nil)
+
+    let missingTranscriptTags = """
+    Clean this up.
+
+    Return only a JSON object with a single "transcription" string containing the cleaned transcript.
+    """
+    #expect(TranscriptionCleanupPrompt.parse(missingTranscriptTags) == nil)
+}
+
+@Test func transcriptionCleanupReplyEncodesValidJsonObject() throws {
+    let raw = "He said \"fix it\" and\nkept going \\ safely."
+    let encoded = try #require(TranscriptionCleanupPrompt.encodeReply(raw))
+    let decoded = try JSONDecoder().decode([String: String].self, from: Data(encoded.utf8))
+    #expect(decoded == ["transcription": raw])
+}
